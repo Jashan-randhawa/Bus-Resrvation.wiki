@@ -10,13 +10,14 @@ This document explains security hardening measures, multi-role RBAC, concurrency
 All production credentials and API keys are injected dynamically via environment variables (`includes/db_con.php`, `includes/config.php`):
 - `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME`, `DB_SSL`
 - `ADMIN_MFA_ENFORCE`
+- `TICKET_HMAC_SECRET` (used for digital boarding pass signature generation and verification)
 - `MAIL_*`
 
 ### 1.2 Multi-Role RBAC & Live Session Checks
 - **Role Enforcement:** Administrative privileges are scoped into `super_admin`, `operator`, and `viewer`.
 - **Live Database Validation:** Role changes, account deactivations (`is_active = 0`), or password changes invalidate existing sessions immediately.
 - **Session Keys:** `admin_id` is segregated from customer session keys (`uid`), preventing token impersonation across contexts.
-- **Session Expiration:** Idle sessions expire after 1,800 seconds (30 minutes) with an 8-hour absolute maximum lifetime cap.
+- **Session Expiration & Background Tab Synchronization:** Idle sessions expire after 1,800 seconds (30 minutes). Background browser tab throttling is mitigated by computing elapsed duration from `Date.now()` on activity ticks and listening to `visibilitychange` events, redirecting expired tabs immediately upon re-focus.
 - **Diagnostic Protection:** `admin/diagnostics.php` is restricted to `super_admin` only, strips sensitive credentials from output, and sends `Cache-Control: no-store, private`.
 
 ### 1.3 Two-Factor Authentication (RFC 6238 TOTP)
@@ -53,18 +54,19 @@ All production credentials and API keys are injected dynamically via environment
 - All administrative mutations (bus create/delete, route schedule create/delete, booking create/cancel, customer modifications) write immutable log entries to `audit_log`.
 - Database triggers block `UPDATE` and `DELETE` on `audit_log`.
 
-### 1.9 Enforced HTTP Security Headers
+### 1.9 Enforced HTTP Security Headers & PII Zero-Leakage Analytics
 Apache security headers in `docker/apache-security.conf` enforce:
 - `Content-Security-Policy`: Strict directives with SRI hashes and script/image whitelisting.
 - `Strict-Transport-Security`: `max-age=15552000` (HSTS).
 - `X-Frame-Options`: `SAMEORIGIN`.
 - `X-Content-Type-Options`: `nosniff`.
+- **Privacy-First Dashboard Analytics (`admin/dashboard.php`):** All Chart.js datasets (`Booking & Revenue Trends`, `Booking Status`) are aggregated strictly on the server over numeric/date columns so zero passenger PII (names, phone numbers, emails, or PNRs) is ever exposed in browser DOM payloads.
 
 ---
 
 ## 2. Automated Test Harnesses
 
-The system contains five automated test suites verifying security, concurrency, data integrity, and UI resilience:
+The system contains 12 automated test suites verifying security, concurrency, data integrity, PDF generation, and UI responsiveness:
 
 ```bash
 # Admin Login Entry Points, Query Whitelist & Modal UI
@@ -81,6 +83,25 @@ php tests/test_phase3.php
 
 # Phase 4: Enforced CSP Headers, SRI Hashes, SQL LIKE Escaping & CLI Guards
 php tests/test_phase4.php
+
+# Admin Mobile Drawer, Topbar Eyebrow Pills, SVG Sprites & Global Theme Tokens
+php tests/test_admin_layout.php
+
+# Customer Portal Mobile Responsiveness, Custom Dropdowns & Sticky Booking Bar
+php tests/test_user_layout.php
+
+# Modernized Route Schedule UI, KPI Cards, Smart Filters & Swap Controls
+php tests/test_route_ui.php
+
+# Pure-PHP Native PDF Manifest Generator & Mobile Manifest Card Verification
+php tests/test_pdf_manifest.php
+
+# Today's Departures Compact Schedule Cards, Occupancy Bars & Status Chips
+php tests/test_departure_carousel.php
+
+# Privacy-First Performance Overview Analytics & Dashboard Audit Verification
+php tests/test_perf_overview.php
+php tests/test_dashboard_audit.php
 ```
 
 ---
