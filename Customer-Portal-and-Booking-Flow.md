@@ -25,8 +25,7 @@ sequenceDiagram
         Home->>DB: Check throttle_blocked('login:user:...')
         Home->>DB: SELECT * FROM costumer WHERE email=?
         DB-->>Home: Customer record found
-        Home->>Home: Verify password_verify(pwd, hash)
-        Home->>Session: Store $_SESSION['uid'], $_SESSION['name'], $_SESSION['phone']
+        Home->>Session: Store $_SESSION['uid'], $_SESSION['name'], $_SESSION['email'], $_SESSION['phone'], $_SESSION['google_id'], $_SESSION['pwd_set']
         Home->>Portal: Redirect to /user/index.php
     else Continue with Google (Customer Only)
         User->>Home: Click "Continue with Google" (google-login.php)
@@ -34,11 +33,11 @@ sequenceDiagram
         Home->>User: Redirect to Google OAuth 2.0 Consent Screen
         User->>Home: Google redirects back to google-callback.php?code=...&state=...
         Home->>Home: Validate session state & consume (single use)
-        Home->>Home: Exchange code for ID token via TLS
+        Home->>Home: Exchange code for ID token via TLS (forced IPv4)
         Home->>Home: Validate ID token (issuer, audience, exp, nonce, email_verified)
         Home->>DB: Match by google_id or email (Migration 012)
-        Home->>Session: login_user('user', customer)
-        Home->>Portal: Redirect to /user/index.php
+        Home->>Session: login_user('user', customer) + session_write_close()
+        Home->>Portal: Instant redirect to /user/index.php
     end
 ```
 
