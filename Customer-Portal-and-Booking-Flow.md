@@ -72,6 +72,33 @@ sequenceDiagram
     Profile->>DB: Executes mutation (updates email / password / deactivates)
 ```
 
+### 1.2 Password Reset by Email Link Flow (`forgot-password.php`, `reset-password.php`)
+
+```mermaid
+sequenceDiagram
+    actor User as Passenger
+    participant Forgot as forgot-password.php
+    participant DB as TiDB / MySQL
+    participant Mail as Brevo API / SMTP
+    participant Reset as reset-password.php
+
+    User->>Forgot: Submits email address
+    Forgot->>Forgot: Validates CSRF token & rate limits (3 requests / 15m)
+    Forgot->>Forgot: Flush uniform success response (anti-enumeration)
+    Forgot->>DB: Query customer by email (active accounts only)
+    Forgot->>Forgot: Generate cryptographically random 64-hex token
+    Forgot->>DB: INSERT INTO password_resets (email, token=sha256(token), expires_at)
+    Forgot->>Mail: Dispatch transactional email via Brevo HTTPS REST API (port 443)
+    Mail-->>User: Delivers password reset link with ?code=...
+    User->>Reset: Clicks link (?code=token)
+    Reset->>Reset: Compute sha256(code) & check expiration (<10 min)
+    Reset->>DB: SELECT * FROM password_resets WHERE token=hash AND expires_at > NOW()
+    User->>Reset: Submits new password (min 8 chars)
+    Reset->>DB: UPDATE costumer SET pwd=hash, pwd_set=1 WHERE email=?
+    Reset->>DB: DELETE FROM password_resets WHERE email=?
+    Reset->>User: Redirects to login with success notice
+```
+
 ---
 
 ## 2. Dashboard, Upcoming Journey Hero Card & Custom Search (`user/index.php`)
